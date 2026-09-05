@@ -42,27 +42,27 @@ async def query_agent(request: QueryRequest):
                         "data": json.dumps(chunk, default=str)
                     }
                 
-            # Check if we hit an interrupt by inspecting the graph state
-            state = graph_app.get_state(config)
-            if state.next:
-                # Graph is paused (interrupted)
-                interrupt_payload = state.tasks[0].interrupts[0].value
-                yield {
-                    "event": "interrupt",
-                    "data": json.dumps(interrupt_payload, default=str)
-                }
-            else:
-                # Graph is finished
-                final_data = FinalResultEvent(
-                    summary=state.values.get("summary", "No summary generated."),
-                    plotly_json=state.values.get("plotly_json"),
-                    final_dataframe=state.values.get("final_dataframe"),
-                    sql_draft=state.values.get("sql_draft")
-                )
-                yield {
-                    "event": "final_result",
-                    "data": final_data.model_dump_json()
-                }
+                # Check if we hit an interrupt by inspecting the graph state inside checkpointer context
+                state = await graph_app.aget_state(config)
+                if state.next:
+                    # Graph is paused (interrupted)
+                    interrupt_payload = state.tasks[0].interrupts[0].value
+                    yield {
+                        "event": "interrupt",
+                        "data": json.dumps(interrupt_payload, default=str)
+                    }
+                else:
+                    # Graph is finished
+                    final_data = FinalResultEvent(
+                        summary=state.values.get("summary", "No summary generated."),
+                        plotly_json=state.values.get("plotly_json"),
+                        final_dataframe=state.values.get("final_dataframe"),
+                        sql_draft=state.values.get("sql_draft")
+                    )
+                    yield {
+                        "event": "final_result",
+                        "data": final_data.model_dump_json()
+                    }
         except Exception as e:
             # Catch unhandled exceptions to prevent silent stream death
             error_payload = ErrorEvent(error=str(e), details=traceback.format_exc())
@@ -90,27 +90,26 @@ async def resume_agent(request: ResumeRequest):
                         "data": json.dumps(chunk, default=str)
                     }
                 
-            # Check if we hit another interrupt
-            state = graph_app.get_state(config)
-            if state.next:
-                interrupt_payload = state.tasks[0].interrupts[0].value
-                yield {
-                    "event": "interrupt",
-                    "data": json.dumps(interrupt_payload, default=str)
-                }
-            else:
-                final_data = FinalResultEvent(
-                    summary=state.values.get("summary", "No summary generated."),
-                    plotly_json=state.values.get("plotly_json"),
-                    final_dataframe=state.values.get("final_dataframe"),
-                    sql_draft=state.values.get("sql_draft")
-                )
-                yield {
-                    "event": "final_result",
-                    "data": final_data.model_dump_json()
-                }
+                # Check if we hit another interrupt
+                state = await graph_app.aget_state(config)
+                if state.next:
+                    interrupt_payload = state.tasks[0].interrupts[0].value
+                    yield {
+                        "event": "interrupt",
+                        "data": json.dumps(interrupt_payload, default=str)
+                    }
+                else:
+                    final_data = FinalResultEvent(
+                        summary=state.values.get("summary", "No summary generated."),
+                        plotly_json=state.values.get("plotly_json"),
+                        final_dataframe=state.values.get("final_dataframe"),
+                        sql_draft=state.values.get("sql_draft")
+                    )
+                    yield {
+                        "event": "final_result",
+                        "data": final_data.model_dump_json()
+                    }
         except Exception as e:
-            # Catch unhandled exceptions to prevent silent stream death
             error_payload = ErrorEvent(error=str(e), details=traceback.format_exc())
             yield {
                 "event": "error",

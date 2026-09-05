@@ -29,7 +29,7 @@ def test_query_agent_success(mock_create_graph, mock_saver):
         "sql_draft": "SELECT *",
         "final_dataframe": [{"col1": 1}]
     }
-    mock_graph.get_state.return_value = mock_state
+    mock_graph.aget_state = AsyncMock(return_value=mock_state)
     
     response = client.post(
         "/query",
@@ -74,7 +74,7 @@ def test_query_agent_interrupt(mock_create_graph, mock_saver):
     mock_task.interrupts = [mock_interrupt]
     mock_state.tasks = [mock_task]
     
-    mock_graph.get_state.return_value = mock_state
+    mock_graph.aget_state = AsyncMock(return_value=mock_state)
     
     response = client.post(
         "/query",

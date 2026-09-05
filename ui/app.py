@@ -23,18 +23,38 @@ if "messages" not in st.session_state:
 if "interrupt_question" not in st.session_state:
     st.session_state.interrupt_question = None
 
+# Sidebar for Thread Management & Diagnostics
+with st.sidebar:
+    st.header("Session Controls")
+    st.caption(f"Thread ID: `{st.session_state.thread_id}`")
+    if st.button("New Conversation", use_container_width=True):
+        st.session_state.thread_id = str(uuid.uuid4())
+        st.session_state.messages = []
+        st.session_state.app_state = "IDLE"
+        st.session_state.interrupt_question = None
+        st.rerun()
+    
+    with st.expander("System State"):
+        st.write(f"App State: `{st.session_state.app_state}`")
+        st.write(f"Total Messages: `{len(st.session_state.messages)}`")
+
 # Render existing chat history
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         # Render historical traces (Glassbox Interactive Timeline)
         if msg.get("trace"):
-            with st.status("Agent Executing...", state="complete"):
+            with st.status("Agent Execution Trace", state="complete"):
                 for t in msg["trace"]:
-                    st.write(f"Node Transition: `{t}`")
+                    st.write(f"Node: `{t}`")
         
         # Render main text content
         if "content" in msg and msg["content"]:
             st.markdown(msg["content"])
+            
+        # Render Error Details if present
+        if msg.get("error_details"):
+            with st.expander("View Error Traceback"):
+                st.code(msg["error_details"])
             
         # Render Plotly Chart safely
         if msg.get("plotly_json"):
@@ -77,10 +97,21 @@ def process_sse_stream(stream_generator):
                 
             elif event.event == "error":
                 data = json.loads(event.data)
-                st.error(f"Error: {data.get('error')}")
+                err_msg = data.get("error", "Unknown error")
+                err_details = data.get("details", "")
+                st.error(f"Execution Error: {err_msg}")
+                if err_details:
+                    with st.expander("Error Details"):
+                        st.code(err_details)
                 status.update(label="Execution Failed", state="error")
                 st.session_state.app_state = "IDLE"
-                st.rerun()
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": f"⚠️ **Backend Execution Error**: {err_msg}",
+                    "error_details": err_details,
+                    "trace": trace_log
+                })
+                return
                 
             elif event.event == "final_result":
                 final_payload = json.loads(event.data)
@@ -94,23 +125,6 @@ def process_sse_stream(stream_generator):
         sql_draft = final_payload.get("sql_draft")
         final_dataframe = final_payload.get("final_dataframe")
         
-        st.markdown(summary)
-        
-        if plotly_json:
-            try:
-                fig = pio.from_json(plotly_json)
-                st.plotly_chart(fig, use_container_width=True)
-            except Exception:
-                st.error("Visualization failed to render. Falling back to summary.")
-                
-        if sql_draft:
-            with st.expander("View Generated SQL"):
-                st.code(sql_draft, language="sql")
-                
-        if final_dataframe:
-            with st.expander("View Raw Data"):
-                st.dataframe(final_dataframe)
-                
         # Save to history for persistence across reruns
         st.session_state.messages.append({
             "role": "assistant",
@@ -118,6 +132,14 @@ def process_sse_stream(stream_generator):
             "plotly_json": plotly_json,
             "sql_draft": sql_draft,
             "final_dataframe": final_dataframe,
+            "trace": trace_log
+        })
+        st.rerun()
+    else:
+        st.session_state.app_state = "IDLE"
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": "⚠️ Stream ended without final results. Please check server logs.",
             "trace": trace_log
         })
         st.rerun()
