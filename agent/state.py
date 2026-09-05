@@ -40,6 +40,7 @@ class AgentState(TypedDict):
 class RouterOutput(BaseModel):
     intent: str = Field(description="The classified intent of the user's query: 'analytical', 'ambiguous', or 'chit_chat'.")
     ambiguity_reason: Optional[str] = Field(None, description="If intent is 'ambiguous', explain exactly what needs clarification from the user (e.g. define 'bad loan').")
+    chit_chat_response: Optional[str] = Field(None, description="If intent is 'chit_chat', provide a helpful, natural language conversational response to the user based on context or history.")
 
 class SqlGeneratorOutput(BaseModel):
     sql_draft: str = Field(description="The generated DuckDB SQL query.")

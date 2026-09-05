@@ -37,13 +37,20 @@ def synthesizer_node(state: AgentState) -> Dict[str, Any]:
     
     try:
         result: SynthesizerOutput = llm.invoke([HumanMessage(content=prompt)])
+        clean_plotly_json = result.plotly_json.strip() if result.plotly_json else None
+        if clean_plotly_json in ("", "{}", "null", "None", "none"):
+            clean_plotly_json = None
+            
         return {
             "summary": result.summary,
-            "plotly_json": result.plotly_json
+            "plotly_json": clean_plotly_json,
+            "messages": [("assistant", result.summary)]
         }
     except Exception as e:
         row_count = len(state.get("final_dataframe", []))
+        summary_text = f"Query executed successfully with {row_count} rows returned. Statistical context: {stats_str}"
         return {
-            "summary": f"Query executed successfully with {row_count} rows returned. Statistical context: {stats_str}",
-            "plotly_json": None
+            "summary": summary_text,
+            "plotly_json": None,
+            "messages": [("assistant", summary_text)]
         }

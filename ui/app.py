@@ -39,7 +39,7 @@ with st.sidebar:
         st.write(f"Total Messages: `{len(st.session_state.messages)}`")
 
 # Render existing chat history
-for msg in st.session_state.messages:
+for idx, msg in enumerate(st.session_state.messages):
     with st.chat_message(msg["role"]):
         # Render historical traces (Glassbox Interactive Timeline)
         if msg.get("trace"):
@@ -56,13 +56,26 @@ for msg in st.session_state.messages:
             with st.expander("View Error Traceback"):
                 st.code(msg["error_details"])
             
-        # Render Plotly Chart safely
-        if msg.get("plotly_json"):
-            try:
-                fig = pio.from_json(msg["plotly_json"])
-                st.plotly_chart(fig)
-            except Exception:
-                st.error("Visualization failed to render. Falling back to summary.")
+        # Render Plotly Chart safely with unique element keys
+        plotly_raw = msg.get("plotly_json")
+        if plotly_raw:
+            if isinstance(plotly_raw, dict):
+                try:
+                    import plotly.graph_objects as go
+                    fig = go.Figure(plotly_raw)
+                    if fig and getattr(fig, "data", None):
+                        st.plotly_chart(fig, key=f"plotly_chart_{idx}")
+                except Exception as e:
+                    with st.expander("Visualization Notice"):
+                        st.caption(f"Could not render chart: {e}")
+            elif isinstance(plotly_raw, str) and plotly_raw.strip() not in ("", "{}", "null", "None", "none"):
+                try:
+                    fig = pio.from_json(plotly_raw)
+                    if fig and getattr(fig, "data", None):
+                        st.plotly_chart(fig, key=f"plotly_chart_{idx}")
+                except Exception as e:
+                    with st.expander("Visualization Notice"):
+                        st.caption(f"Could not render chart: {e}")
                 
         # Render Raw SQL
         if msg.get("sql_draft"):
@@ -122,6 +135,9 @@ def process_sse_stream(stream_generator):
         
         summary = final_payload.get("summary", "")
         plotly_json = final_payload.get("plotly_json")
+        if isinstance(plotly_json, str) and plotly_json.strip() in ("", "{}", "null", "None", "none"):
+            plotly_json = None
+            
         sql_draft = final_payload.get("sql_draft")
         final_dataframe = final_payload.get("final_dataframe")
         
