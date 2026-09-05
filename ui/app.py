@@ -27,7 +27,7 @@ if "interrupt_question" not in st.session_state:
 with st.sidebar:
     st.header("Session Controls")
     st.caption(f"Thread ID: `{st.session_state.thread_id}`")
-    if st.button("New Conversation", use_container_width=True):
+    if st.button("New Conversation"):
         st.session_state.thread_id = str(uuid.uuid4())
         st.session_state.messages = []
         st.session_state.app_state = "IDLE"
@@ -60,7 +60,7 @@ for msg in st.session_state.messages:
         if msg.get("plotly_json"):
             try:
                 fig = pio.from_json(msg["plotly_json"])
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig)
             except Exception:
                 st.error("Visualization failed to render. Falling back to summary.")
                 
@@ -144,11 +144,56 @@ def process_sse_stream(stream_generator):
         })
         st.rerun()
 
-# 2. Chat Input and Event Loop
+# 2. Suggestion Chips (shown before first message)
+if not st.session_state.messages and st.session_state.app_state == "IDLE":
+    sample_queries = {
+        "📊 Credit by Target": "What is the average and maximum credit amount (AMT_CREDIT) grouped by loan target (TARGET)?",
+        "🔝 Top 5 Annuities": "What are the top 5 largest loan annuity amounts (AMT_ANNUITY) along with their credit amount for clients who defaulted (TARGET = 1)?",
+        "🤝 Prev Applications": "For clients with previous applications, what is the average number of previous applications per client for defaulting clients (TARGET = 1) versus non-defaulting clients (TARGET = 0)?",
+        "⚠️ Bad Loans (HITL)": "Show me all the bad loans in the database",
+    }
+    st.markdown("##### 💡 Suggested Questions")
+    selected_pill = st.pills(
+        "Try asking:",
+        list(sample_queries.keys()),
+        label_visibility="collapsed"
+    )
+    if selected_pill:
+        prompt = sample_queries[selected_pill]
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        st.session_state.app_state = "STREAMING"
+        st.rerun()
+
+# 3. Chat Input and Event Loop
 disable_input = (st.session_state.app_state == "STREAMING")
 
 if st.session_state.app_state == "AWAITING_INTERRUPT":
-    st.warning(f"**Agent Question:** {st.session_state.interrupt_question}")
+    st.info(f"🤔 **Clarification Required**: {st.session_state.interrupt_question}", icon="ℹ️")
+    
+    # Quick options for common ambiguous questions like "bad loans"
+    q_lower = (st.session_state.interrupt_question or "").lower()
+    if "bad loan" in q_lower or "target" in q_lower:
+        st.write("Or select a standard definition:")
+        cols = st.columns(3)
+        if cols[0].button("Defaulted loans (TARGET = 1)"):
+            st.session_state.messages.append({"role": "user", "content": "Clients with payment difficulties (TARGET = 1)"})
+            st.session_state.app_state = "STREAMING"
+            st.session_state.is_resuming = True
+            st.session_state.interrupt_question = None
+            st.rerun()
+        if cols[1].button("Overdue loans (bureau)"):
+            st.session_state.messages.append({"role": "user", "content": "Clients with overdue bureau credit (AMT_CREDIT_SUM_OVERDUE > 0)"})
+            st.session_state.app_state = "STREAMING"
+            st.session_state.is_resuming = True
+            st.session_state.interrupt_question = None
+            st.rerun()
+        if cols[2].button("Both cohorts"):
+            st.session_state.messages.append({"role": "user", "content": "Both defaulted clients and clients with overdue credit"})
+            st.session_state.app_state = "STREAMING"
+            st.session_state.is_resuming = True
+            st.session_state.interrupt_question = None
+            st.rerun()
+
     user_response = st.chat_input("Provide clarification...", disabled=disable_input)
     if user_response:
         st.session_state.messages.append({"role": "user", "content": user_response})
@@ -168,18 +213,6 @@ elif st.session_state.app_state == "IDLE":
 if st.session_state.app_state == "STREAMING":
     last_msg = st.session_state.messages[-1]
     with st.chat_message("assistant"):
-        # If the last message was the initial query, hit /query
-        # If it was a clarification response, we hit /resume
-        # We can differentiate by checking if the previous AI message was an interrupt.
-        # But actually, checking if we just came from an interrupt is easier.
-        # The easiest way: look at the trace history or simply check if this is the first turn
-        # or if the previous agent response ended without a final_result.
-        
-        # A simpler robust way: stream_resume if the graph was paused. 
-        # But how do we know if it was paused? The fact we are in STREAMING but the last user message was a response.
-        # A simple heuristic: if messages length > 1 and the (len-2) message doesn't have a final payload, we are resuming.
-        # Alternatively, we can explicitly track `is_resuming` in session_state.
-        
         is_resuming = st.session_state.get("is_resuming", False)
         
         if is_resuming:
