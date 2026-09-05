@@ -1,0 +1,36 @@
+[project]
+name = "home-credit-agent"
+version = "0.1.0"
+description = "Self-Healing Text-to-SQL AI Agent for Home Credit Default Risk"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "chromadb>=0.5.0",
+    "duckdb>=1.0.0",
+    "fastapi>=0.111.0",
+    "langchain-google-genai>=2.0.0",
+    "langgraph>=0.2.20",
+    "langgraph-checkpoint-sqlite>=2.0.0",
+    "pandas>=2.2.0",
+    "plotly>=5.22.0",
+    "pyarrow>=16.0.0",
+    "python-dotenv>=1.0.1",
+    "rich>=13.7.1",
+    "scipy>=1.13.0",
+    "sentence-transformers>=3.0.0",
+    "sse-starlette>=2.1.0",
+    "sseclient-py>=1.8.0",
+    "streamlit>=1.35.0",
+    "uvicorn[standard]>=0.30.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-mock>=3.14.0",
+    "ruff>=0.4.0",
+]
+
+[tool.uv]
+package = false

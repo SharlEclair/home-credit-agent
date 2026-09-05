@@ -1,0 +1,72 @@
+[
+  {
+    "id": "query_01",
+    "query": "What is the average and maximum credit amount (AMT_CREDIT) grouped by loan target (TARGET)?",
+    "category": "Aggregation",
+    "expected_sql_logic": "GROUP BY TARGET, AVG(AMT_CREDIT), MAX(AMT_CREDIT), ORDER BY TARGET ASC",
+    "ground_truth_sql": "SELECT TARGET, ROUND(AVG(AMT_CREDIT), 2) AS avg_credit, ROUND(MAX(AMT_CREDIT), 2) AS max_credit FROM application_train GROUP BY TARGET ORDER BY TARGET ASC;"
+  },
+  {
+    "id": "query_02",
+    "query": "What is the count of clients and the average total income for clients whose credit amount is greater than 1,000,000?",
+    "category": "Filtering",
+    "expected_sql_logic": "WHERE AMT_CREDIT > 1000000, COUNT(*), AVG(AMT_INCOME_TOTAL)",
+    "ground_truth_sql": "SELECT COUNT(*) AS high_credit_client_count, ROUND(AVG(AMT_INCOME_TOTAL), 2) AS avg_income FROM application_train WHERE AMT_CREDIT > 1000000;"
+  },
+  {
+    "id": "query_03",
+    "query": "What is the average ratio of credit amount to total income (AMT_CREDIT / AMT_INCOME_TOTAL) for defaulting clients (TARGET = 1) versus non-defaulting clients (TARGET = 0)?",
+    "category": "Calculation",
+    "expected_sql_logic": "TARGET = 1 vs 0, AVG(AMT_CREDIT / AMT_INCOME_TOTAL), GROUP BY TARGET, ORDER BY TARGET ASC",
+    "ground_truth_sql": "SELECT TARGET, ROUND(AVG(AMT_CREDIT / NULLIF(AMT_INCOME_TOTAL, 0)), 4) AS avg_credit_income_ratio FROM application_train GROUP BY TARGET ORDER BY TARGET ASC;"
+  },
+  {
+    "id": "query_04",
+    "query": "What are the top 5 largest loan annuity amounts (AMT_ANNUITY) along with their credit amount for clients who defaulted (TARGET = 1)?",
+    "category": "Top-N",
+    "expected_sql_logic": "WHERE TARGET = 1, ORDER BY AMT_ANNUITY DESC, LIMIT 5",
+    "ground_truth_sql": "SELECT SK_ID_CURR, AMT_CREDIT, AMT_ANNUITY FROM application_train WHERE TARGET = 1 AND AMT_ANNUITY IS NOT NULL ORDER BY AMT_ANNUITY DESC, SK_ID_CURR ASC LIMIT 5;"
+  },
+  {
+    "id": "query_05",
+    "query": "What is the average total bureau credit sum (AMT_CREDIT_SUM) per client, broken down by loan default status (TARGET)?",
+    "category": "Join",
+    "expected_sql_logic": "CTE on bureau aggregated by SK_ID_CURR, JOIN application_train, GROUP BY TARGET, ORDER BY TARGET ASC",
+    "ground_truth_sql": "WITH bureau_agg AS (SELECT SK_ID_CURR, SUM(AMT_CREDIT_SUM) AS total_bureau_credit FROM bureau WHERE AMT_CREDIT_SUM IS NOT NULL GROUP BY SK_ID_CURR) SELECT a.TARGET, ROUND(AVG(b.total_bureau_credit), 2) AS avg_bureau_credit_per_client FROM application_train a JOIN bureau_agg b ON a.SK_ID_CURR = b.SK_ID_CURR GROUP BY a.TARGET ORDER BY a.TARGET ASC;"
+  },
+  {
+    "id": "query_06",
+    "query": "For clients with at least one overdue bureau loan (AMT_CREDIT_SUM_OVERDUE > 0), what is the total count of such clients and the average number of overdue loans they have, grouped by loan default status (TARGET)?",
+    "category": "Join & Filtering",
+    "expected_sql_logic": "CTE filtering AMT_CREDIT_SUM_OVERDUE > 0 on bureau, JOIN application_train, GROUP BY TARGET, ORDER BY TARGET ASC",
+    "ground_truth_sql": "WITH overdue_bureau AS (SELECT SK_ID_CURR, COUNT(*) AS overdue_loan_count FROM bureau WHERE AMT_CREDIT_SUM_OVERDUE > 0 GROUP BY SK_ID_CURR) SELECT a.TARGET, COUNT(o.SK_ID_CURR) AS clients_with_overdue, ROUND(AVG(o.overdue_loan_count), 2) AS avg_overdue_loans FROM application_train a JOIN overdue_bureau o ON a.SK_ID_CURR = o.SK_ID_CURR GROUP BY a.TARGET ORDER BY a.TARGET ASC;"
+  },
+  {
+    "id": "query_07",
+    "query": "For clients with previous applications, what is the average number of previous applications per client for defaulting clients (TARGET = 1) versus non-defaulting clients (TARGET = 0)?",
+    "category": "Join",
+    "expected_sql_logic": "CTE on previous_application counting SK_ID_PREV per SK_ID_CURR, JOIN application_train, GROUP BY TARGET, ORDER BY TARGET ASC",
+    "ground_truth_sql": "WITH prev_app_counts AS (SELECT SK_ID_CURR, COUNT(SK_ID_PREV) AS prev_app_count FROM previous_application GROUP BY SK_ID_CURR) SELECT a.TARGET, ROUND(AVG(p.prev_app_count), 2) AS avg_prev_applications FROM application_train a JOIN prev_app_counts p ON a.SK_ID_CURR = p.SK_ID_CURR GROUP BY a.TARGET ORDER BY a.TARGET ASC;"
+  },
+  {
+    "id": "query_08",
+    "query": "For clients who have previous applications, what is the average total historical credit amount (AMT_CREDIT in previous_application) compared by TARGET?",
+    "category": "Join & Aggregation",
+    "expected_sql_logic": "CTE summing AMT_CREDIT on previous_application by SK_ID_CURR, JOIN application_train, GROUP BY TARGET, ORDER BY TARGET ASC",
+    "ground_truth_sql": "WITH prev_credit AS (SELECT SK_ID_CURR, SUM(AMT_CREDIT) AS total_prev_credit FROM previous_application WHERE AMT_CREDIT IS NOT NULL GROUP BY SK_ID_CURR) SELECT a.TARGET, ROUND(AVG(p.total_prev_credit), 2) AS avg_historical_credit FROM application_train a JOIN prev_credit p ON a.SK_ID_CURR = p.SK_ID_CURR GROUP BY a.TARGET ORDER BY a.TARGET ASC;"
+  },
+  {
+    "id": "query_09",
+    "query": "For clients with both bureau credit records and previous applications, what is the average total bureau credit sum, average total previous application credit, and total client count, grouped by loan default status (TARGET)?",
+    "category": "Complex Multi-Join",
+    "expected_sql_logic": "Two separate CTEs for bureau and previous_application aggregated by SK_ID_CURR, joined to application_train, GROUP BY TARGET, ORDER BY TARGET ASC",
+    "ground_truth_sql": "WITH b_agg AS (SELECT SK_ID_CURR, SUM(AMT_CREDIT_SUM) AS total_bureau_credit FROM bureau WHERE AMT_CREDIT_SUM IS NOT NULL GROUP BY SK_ID_CURR), p_agg AS (SELECT SK_ID_CURR, SUM(AMT_CREDIT) AS total_prev_credit FROM previous_application WHERE AMT_CREDIT IS NOT NULL GROUP BY SK_ID_CURR) SELECT a.TARGET, ROUND(AVG(b.total_bureau_credit), 2) AS avg_bureau_credit, ROUND(AVG(p.total_prev_credit), 2) AS avg_prev_credit, COUNT(a.SK_ID_CURR) AS client_count FROM application_train a JOIN b_agg b ON a.SK_ID_CURR = b.SK_ID_CURR JOIN p_agg p ON a.SK_ID_CURR = p.SK_ID_CURR GROUP BY a.TARGET ORDER BY a.TARGET ASC;"
+  },
+  {
+    "id": "query_10",
+    "query": "What is the total number of clients, count of defaulters (TARGET = 1), and default rate percentage for clients having more than 5 historical bureau credit records?",
+    "category": "Subquery & Rate Calculation",
+    "expected_sql_logic": "CTE on bureau with COUNT(*) > 5, JOIN application_train, COUNT(*), SUM(TARGET), default rate calculation",
+    "ground_truth_sql": "WITH multi_bureau_clients AS (SELECT SK_ID_CURR, COUNT(*) AS bureau_record_count FROM bureau GROUP BY SK_ID_CURR HAVING COUNT(*) > 5) SELECT COUNT(a.SK_ID_CURR) AS total_clients, SUM(a.TARGET) AS total_defaulters, ROUND(AVG(a.TARGET) * 100.0, 2) AS default_rate_percentage FROM application_train a JOIN multi_bureau_clients m ON a.SK_ID_CURR = m.SK_ID_CURR;"
+  }
+]

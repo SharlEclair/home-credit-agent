@@ -1,0 +1,61 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Data & Databases (DuckDB, Parquet, ChromaDB, SQLite Checkpointers, Raw CSVs)
+data/
+*.parquet
+*.duckdb*
+*.wal
+*.sqlite*
+*.sqlite3
+
+# Developer Scratch Scripts & Logs
+scratch*.py
+*.log
+
+# Streamlit
+.streamlit/
+
+# IDE, OS Metadata, & Agent Local Skills
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.agent/
