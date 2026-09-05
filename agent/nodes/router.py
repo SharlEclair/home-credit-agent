@@ -1,5 +1,7 @@
-from typing import Dict, Any
+import time
+from typing import Dict, Any, Optional
 from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.runnables.config import RunnableConfig
 import langgraph.types
 from agent.state import AgentState, RouterOutput
 from agent.llm_factory import get_router_llm
@@ -20,8 +22,10 @@ Chit-Chat Handling:
 If the intent is 'chit_chat', you MUST formulate a direct, polite, and helpful answer in `chit_chat_response`. Use the provided Conversation History to accurately answer meta-questions such as "what did i just ask now?".
 """
 
-def router_node(state: AgentState) -> Dict[str, Any]:
+def router_node(state: AgentState, config: Optional[RunnableConfig] = None) -> Dict[str, Any]:
     """Classifies the user query, generates chit-chat responses, and handles semantic ambiguity interrupts."""
+    start_time = time.perf_counter()
+    model_name = "gemini-3.8-flash"
     llm = get_router_llm().with_structured_output(RouterOutput)
     
     # Format recent conversation history if available
@@ -44,6 +48,12 @@ def router_node(state: AgentState) -> Dict[str, Any]:
     ]
     
     result: RouterOutput = llm.invoke(messages)
+    latency_ms = round((time.perf_counter() - start_time) * 1000)
+    trace_entry = {
+        "node": "router",
+        "model": model_name,
+        "latency_ms": latency_ms
+    }
     
     if result.intent == "ambiguous":
         # Trigger Human-In-The-Loop interrupt for clarification
@@ -57,7 +67,8 @@ def router_node(state: AgentState) -> Dict[str, Any]:
         return {
             "intent": "analytical",
             "user_query": clarified_query,
-            "clarification_response": user_clarification
+            "clarification_response": user_clarification,
+            "trace_metrics": [trace_entry]
         }
         
     if result.intent == "chit_chat":
@@ -70,7 +81,11 @@ def router_node(state: AgentState) -> Dict[str, Any]:
             "sql_draft": None,
             "final_dataframe": None,
             "statistical_context": None,
-            "error_context": None
+            "error_context": None,
+            "trace_metrics": [trace_entry]
         }
 
-    return {"intent": result.intent}
+    return {
+        "intent": result.intent,
+        "trace_metrics": [trace_entry]
+    }

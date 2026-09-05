@@ -55,7 +55,26 @@ Evaluated against `evals/benchmark_queries.json` using execution accuracy (EX) a
 uv run python evals/run_evals.py
 ```
 
-## Local Quickstart
+## Quickstart with Docker Compose 🐳
+
+Launch the entire platform (FastAPI backend + Streamlit frontend with persistent DuckDB volumes) in one command:
+
+```bash
+# 1. Configure your API credentials
+cp .env.example .env
+# Set your GEMINI_API_KEY in .env
+
+# 2. Build and launch services
+docker compose up --build
+```
+Access the application:
+- **Streamlit UI**: `http://localhost:8501`
+- **FastAPI SSE Gateway**: `http://localhost:8000`
+- **API Health Diagnostics**: `http://localhost:8000/health`
+
+---
+
+## Local Quickstart (without Docker)
 
 ### 1. Prerequisites & Environment
 Ensure you have `uv` installed and are running Python 3.11+. Configure your API credentials:

@@ -1,6 +1,8 @@
-from typing import Dict, Any
+import time
+from typing import Dict, Any, Optional
 from pydantic import BaseModel, Field
 from langchain_core.messages import HumanMessage
+from langchain_core.runnables.config import RunnableConfig
 from agent.state import AgentState
 from agent.llm_factory import get_validator_llm
 
@@ -16,7 +18,7 @@ class ValidatorOutput(BaseModel):
         description="If is_valid is False, provide a concise, sharp critique instructing the SQL generator on the exact logic/clauses to fix. If is_valid is True, return an empty string (\"\")."
     )
 
-def validator_node(state: AgentState) -> Dict[str, Any]:
+def validator_node(state: AgentState, config: Optional[RunnableConfig] = None) -> Dict[str, Any]:
     """Validates the execution results semantically."""
     user_query = state.get("user_query")
     sql_draft = state.get("sql_draft")
@@ -58,14 +60,25 @@ Inside `chain_of_thought`, you must explicitly write out your step-by-step verif
 - Step 4: Column & Schema Check: Verify returned columns ({df_columns}) contain all necessary fields.
 - Step 5: Final Verdict: If any check fails, state a clear, actionable critique instructing the generator on what specific clauses, columns, or CTEs must be modified (e.g. 'Add LIMIT 5 and ORDER BY AMT_ANNUITY DESC', 'Pre-aggregate child table bureau in a CTE by SK_ID_CURR before joining', 'Include SK_ID_CURR in SELECT'), and set is_valid: False. If and only if all checks pass, set is_valid: True and critique: "".
 """
+    start_time = time.perf_counter()
     llm = get_validator_llm().with_structured_output(ValidatorOutput)
     response = llm.invoke([HumanMessage(content=prompt)])
+    latency_ms = round((time.perf_counter() - start_time) * 1000)
+    trace_entry = {
+        "node": "validator",
+        "model": "gemini-3.8-flash",
+        "latency_ms": latency_ms
+    }
     
     if not response.is_valid:
         critique_msg = response.critique.strip() if response.critique else "Semantic validation failed: Check row count, LIMIT, grouping, or column selection."
         return {
             "error_context": critique_msg,
-            "retry_count": state.get("retry_count", 0) + 1
+            "retry_count": state.get("retry_count", 0) + 1,
+            "trace_metrics": [trace_entry]
         }
     
-    return {"error_context": None}
+    return {
+        "error_context": None,
+        "trace_metrics": [trace_entry]
+    }

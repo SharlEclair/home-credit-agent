@@ -32,7 +32,7 @@ def test_sandbox_node_error(mock_connect):
     mock_connect.return_value = mock_con
     mock_con.execute.side_effect = Exception("Catalog Error: Table with name unknown does not exist!")
     
-    state = {"sql_draft": "SELECT * FROM unknown", "retry_count": 0}
+    state = {"sql_draft": "SELECT non_existent_col FROM application_train", "retry_count": 0}
     result = sandbox_node(state)
     
     assert "Catalog Error" in result["error_context"]

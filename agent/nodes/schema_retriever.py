@@ -1,5 +1,7 @@
+import time
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, Optional
+from langchain_core.runnables.config import RunnableConfig
 import chromadb
 from chromadb.utils import embedding_functions
 from agent.state import AgentState
@@ -7,8 +9,9 @@ from agent.state import AgentState
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 CHROMA_DIR = BASE_DIR / "data" / "chroma_db"
 
-def schema_retriever_node(state: AgentState) -> Dict[str, Any]:
+def schema_retriever_node(state: AgentState, config: Optional[RunnableConfig] = None) -> Dict[str, Any]:
     """Retrieves relevant columns from ChromaDB and builds a DDL representation."""
+    start_time = time.perf_counter()
     query = state["user_query"]
     
     ef = embedding_functions.SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
@@ -17,7 +20,15 @@ def schema_retriever_node(state: AgentState) -> Dict[str, Any]:
     try:
         collection = client.get_collection(name="home_credit_columns", embedding_function=ef)
     except Exception as e:
-        return {"table_schemas": f"Error: ChromaDB collection not found. {e}"}
+        latency_ms = round((time.perf_counter() - start_time) * 1000)
+        return {
+            "table_schemas": f"Error: ChromaDB collection not found. {e}",
+            "trace_metrics": [{
+                "node": "schema_retriever",
+                "model": "all-MiniLM-L6-v2 (ChromaDB)",
+                "latency_ms": latency_ms
+            }]
+        }
     
     # Retrieve top 30 relevant columns to ensure broad context
     results = collection.query(
@@ -49,4 +60,12 @@ def schema_retriever_node(state: AgentState) -> Dict[str, Any]:
     if not table_schemas:
         table_schemas = "No relevant tables found."
         
-    return {"table_schemas": table_schemas}
+    latency_ms = round((time.perf_counter() - start_time) * 1000)
+    return {
+        "table_schemas": table_schemas,
+        "trace_metrics": [{
+            "node": "schema_retriever",
+            "model": "all-MiniLM-L6-v2 (ChromaDB)",
+            "latency_ms": latency_ms
+        }]
+    }

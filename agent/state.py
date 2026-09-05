@@ -20,6 +20,8 @@ class AgentState(TypedDict):
     
     # Node 3: SQL Generator
     sql_draft: Optional[str]
+    sql_draft_history: Annotated[List[str], operator.add]
+
     
     # Node 4: Sandbox (Execution & Stats)
     row_count: Optional[int]
@@ -30,6 +32,12 @@ class AgentState(TypedDict):
     # Node 5: Synthesizer
     summary: Optional[str]
     plotly_json: Optional[str]
+    recommended_chart_type: Optional[str]
+    chart_x: Optional[str]
+    chart_y: Optional[str]
+    
+    # Telemetry & Observability
+    trace_metrics: Annotated[List[Dict[str, Any]], operator.add]
     
     # Guardrails
     retry_count: int
@@ -47,4 +55,19 @@ class SqlGeneratorOutput(BaseModel):
 
 class SynthesizerOutput(BaseModel):
     summary: str = Field(description="A comprehensive natural language summary of the insights.")
-    plotly_json: str = Field(description="A JSON representation of a Plotly chart, or empty string if no chart is needed.")
+    recommended_chart_type: Optional[str] = Field(
+        default="none",
+        description="Recommended chart type: 'bar', 'line', 'scatter', 'pie', or 'none' if visualization is not suitable."
+    )
+    chart_x: Optional[str] = Field(
+        default=None,
+        description="Recommended column name for X-axis / categories if chart is recommended."
+    )
+    chart_y: Optional[str] = Field(
+        default=None,
+        description="Recommended column name for Y-axis / numeric values if chart is recommended."
+    )
+    plotly_json: Optional[str] = Field(
+        default="",
+        description="Legacy field - can remain empty string as Plotly is rendered client-side."
+    )

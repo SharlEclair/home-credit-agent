@@ -1,5 +1,7 @@
-from typing import Dict, Any
+import time
+from typing import Dict, Any, Optional
 from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.runnables.config import RunnableConfig
 from agent.state import AgentState, SqlGeneratorOutput
 from agent.llm_factory import get_synthesizer_llm
 
@@ -18,8 +20,9 @@ Guidelines:
 6. Return only raw SQL text without markdown code block syntax.
 """
 
-def fallback_sql_generator_node(state: AgentState) -> Dict[str, Any]:
+def fallback_sql_generator_node(state: AgentState, config: Optional[RunnableConfig] = None) -> Dict[str, Any]:
     """Provides a final escalation attempt at generating a valid SQL query using the 3.1 Pro model."""
+    start_time = time.perf_counter()
     llm = get_synthesizer_llm().with_structured_output(SqlGeneratorOutput)
     
     error_context = ""
@@ -38,5 +41,16 @@ def fallback_sql_generator_node(state: AgentState) -> Dict[str, Any]:
         sql = sql[6:]
     if sql.endswith("```"):
         sql = sql[:-3]
-        
-    return {"sql_draft": sql.strip()}
+    sql = sql.strip()
+    
+    latency_ms = round((time.perf_counter() - start_time) * 1000)
+    return {
+        "sql_draft": sql,
+        "sql_draft_history": [sql],
+        "trace_metrics": [{
+            "node": "fallback_sql_generator",
+            "model": "gemini-3.1-pro",
+            "latency_ms": latency_ms
+        }]
+    }
+
